@@ -148,7 +148,14 @@ export default async function handler(req, res) {
 
   if (retryCards.length) {
     const retryInput = Object.fromEntries(retryCards.map((card) => [card, offersMap.get(card)]));
-    const parsedFixObject = await geminiParse(retryInput, RETRY_EXTRACTION_PROMPT);
+    // The second pass is only a double-check. If Gemini is busy, keep the
+    // first answers instead of failing the whole run.
+    let parsedFixObject = null;
+    try {
+      parsedFixObject = await geminiParse(retryInput, RETRY_EXTRACTION_PROMPT);
+    } catch (error) {
+      console.warn(`Zero-field retry skipped: ${error?.message ?? error}`);
+    }
     for (const card of retryCards) {
       if (parsedFixObject?.[card]) {
         console.log(`${card} retry tiers: ${JSON.stringify(parsedFixObject[card].tiers ?? [])}`);
