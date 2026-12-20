@@ -10,7 +10,7 @@ export const CARD_PAGES = {
   amex_gold:
     "https://www.americanexpress.com/en-ca/credit-cards/gold-rewards-card/",
   td_first_class:
-    "https://www.td.com/ca/en/personal-banking/products/credit-cards/aeroplan/aeroplan-visa-infinite-card",
+    "https://www.td.com/ca/en/personal-banking/products/credit-cards/travel-rewards/first-class-travel-visa-infinite-card",
   scotia_visa_infinite_privilege:
     "https://www.scotiabank.com/ca/en/personal/credit-cards/visa/passport-infinite-privilege-card.html",
 };
