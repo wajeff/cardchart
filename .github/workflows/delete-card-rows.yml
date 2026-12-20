@@ -1,0 +1,34 @@
+name: Delete card rows
+
+# Manual clean-up for bad scraped data. Deletion cannot be undone.
+on:
+  workflow_dispatch:
+    inputs:
+      card:
+        description: "Card key, e.g. td_first_class"
+        required: true
+      row_ids:
+        description: "Comma-separated row ids to delete (leave empty to delete all rows for the card)"
+        required: false
+        default: ""
+      confirm:
+        description: "Type the card key again to confirm"
+        required: true
+
+jobs:
+  delete:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node scripts/delete-card-rows.js
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          CARD: ${{ inputs.card }}
+          ROW_IDS: ${{ inputs.row_ids }}
+          CONFIRM: ${{ inputs.confirm }}
