@@ -2,7 +2,7 @@
 // scripts/run-update.js (Vercel functions cannot launch the Playwright browser).
 
 import { GoogleGenAI } from "@google/genai";
-import { scrapeCards } from "../scripts/scrape.ts";
+import { CARD_PAGES, scrapeCards } from "../scripts/scrape.ts";
 import { sendPromotionAlertEmails } from "./_lib/alerts.js";
 import { getLatestPromotion, insertPromotion } from "./_lib/db.js";
 
@@ -97,7 +97,10 @@ async function geminiParse(promotion, prompt) {
 
 export default async function handler(req, res) {
   const offersMap = await scrapeCards();
-  console.log(offersMap);
+  const missingCards = Object.keys(CARD_PAGES).filter((card) => !offersMap.has(card));
+  if (offersMap.size === 0) {
+    throw new Error("Could not scrape any card pages");
+  }
 
   const parsedObject = await geminiParse(offersMap, EXTRACTION_PROMPT);
   console.log(parsedObject);
@@ -162,6 +165,7 @@ export default async function handler(req, res) {
   return res.status(200).json({
     ok: true,
     changesDetected: promotionChanges.length,
+    missingCards,
     alertEmailResult,
   });
 }
