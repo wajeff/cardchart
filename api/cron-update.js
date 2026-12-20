@@ -33,14 +33,6 @@ Use exact numbers from the text. Use 0 only when a value truly is not
 stated. Do not guess.
 `.trim();
 
-const RETRY_EXTRACTION_PROMPT = `
-${EXTRACTION_PROMPT}
-
-This is a retry: a previous extraction returned 0 for one or more fields.
-Re-read the text carefully. If a value is stated or can be computed from
-explicit offer text, return it instead of 0.
-`.trim();
-
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
 
 const GEMINI_API_KEY = process.env.VITE_GEMINI_API_KEY;
@@ -140,29 +132,6 @@ export default async function handler(req, res) {
     Object.entries(parsedObject).map(([card, value]) => [card, toPromotion(value)]),
   );
   console.log(parsedMap);
-
-  // Re-ask Gemini for every card that came back with a 0 field.
-  const retryCards = [...parsedMap]
-    .filter(([key, value]) => offersMap.has(key) && Object.values(value).some((v) => v === 0))
-    .map(([key]) => key);
-
-  if (retryCards.length) {
-    const retryInput = Object.fromEntries(retryCards.map((card) => [card, offersMap.get(card)]));
-    // The second pass is only a double-check. If Gemini is busy, keep the
-    // first answers instead of failing the whole run.
-    let parsedFixObject = null;
-    try {
-      parsedFixObject = await geminiParse(retryInput, RETRY_EXTRACTION_PROMPT);
-    } catch (error) {
-      console.warn(`Zero-field retry skipped: ${error?.message ?? error}`);
-    }
-    for (const card of retryCards) {
-      if (parsedFixObject?.[card]) {
-        console.log(`${card} retry tiers: ${JSON.stringify(parsedFixObject[card].tiers ?? [])}`);
-        parsedMap.set(card, toPromotion(parsedFixObject[card]));
-      }
-    }
-  }
 
   const promotionChanges = [];
 
