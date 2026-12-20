@@ -187,7 +187,18 @@ const CardPage = ({ card }) => {
       <section className={styles.pointsContainer}>
         <div className={styles.leftContainer}>
           <div className={styles.cardImagePanel}>
-            <img className={styles.cardImg} src={cardImg?.src} />
+            {cardImg?.url ? (
+              <a
+                href={cardImg.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Open the official ${cleanCardName(card)} page`}
+              >
+                <img className={styles.cardImg} src={cardImg.src} alt={cardImg.alt} />
+              </a>
+            ) : (
+              <img className={styles.cardImg} src={cardImg?.src} alt={cardImg?.alt} />
+            )}
           </div>
 
           <Card className={`w-full ${styles.minimumValueCard}`}>
