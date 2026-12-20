@@ -1,0 +1,36 @@
+name: Update card promotions
+
+# Runs the scraper daily. It needs a real Chromium browser, which Vercel
+# functions can't run, so it lives here instead of as a Vercel cron.
+on:
+  schedule:
+    - cron: "15 5 * * *" # 12:15 AM Eastern (standard time)
+  workflow_dispatch:
+
+concurrency:
+  group: update-cards
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Scrape, parse and save
+        run: npm run update-cards
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          VITE_GEMINI_API_KEY: ${{ secrets.VITE_GEMINI_API_KEY }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          SMTP_FROM_EMAIL: ${{ secrets.SMTP_FROM_EMAIL }}
+          ALERTS_TO_EMAIL: ${{ secrets.ALERTS_TO_EMAIL }}

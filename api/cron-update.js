@@ -1,4 +1,5 @@
-// Vercel Serverless Function - Runs daily at 12AM
+// Daily card update. Run by .github/workflows/update-cards.yml via
+// scripts/run-update.js (Vercel functions cannot launch the Playwright browser).
 
 import { GoogleGenAI } from "@google/genai";
 import { scrapeCards } from "../scripts/scrape.ts";

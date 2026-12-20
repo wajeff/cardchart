@@ -21,4 +21,7 @@ and the API creates the tables automatically the first time it runs.
    (free plan) and connect it to this project. Vercel adds `DATABASE_URL`.
 2. For local dev, copy `DATABASE_URL` into a local `.env` (see `.env.example`).
 3. Optional: `npm run db:migrate` creates the tables ahead of time.
-4. Redeploy, or trigger `/api/cron-update` to collect the first data point.
+4. The daily scrape runs in GitHub Actions (`.github/workflows/update-cards.yml`).
+   Add the repo secrets `DATABASE_URL` and `VITE_GEMINI_API_KEY` (plus the
+   optional `SMTP_*` ones for alert emails), then run it from the Actions tab.
+   Locally: `npm run update-cards`.
