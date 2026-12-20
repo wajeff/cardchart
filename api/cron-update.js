@@ -7,48 +7,41 @@ import { sendPromotionAlertEmails } from "./_lib/alerts.js";
 import { getLatestPromotion, insertPromotion } from "./_lib/db.js";
 
 const EXTRACTION_PROMPT = `
-Return ONLY a JSON object where each key is the same card key from Input JSON.
-Each key must map to an object with:
-- totalPoints (integer)
-- totalSpendRequired (integer)
-- promotionDurationMonths (integer)
-- totalMembershipFee (number)
+You are extracting credit card welcome-offer terms from the text of each
+card's official product page. Input is a JSON object: card key -> page text.
 
-Please extract the following promotional information:
-- totalPoints: Total bonus points offered in the promotion
-- promotionDurationMonths: How many months the promotion lasts
-- totalMembershipFee: Annual membership fee (IMPORTANT: Use exact amount with decimals, NOT 15588). Please note that if the
-promotional length is >12, totalMembershipFee should be multiplied by the number of yearly fees user has to pay. i.e. promotional length is 17 months,
-membershipfee total cost is multiplied by two.
-- totalSpendRequired: Total spending required to earn all bonus points. Look for text similiar to : 'earn x points when you spend $x
-' and its conditions. Once done, sum totalMembershipFee
+Return ONLY a JSON object with the same card keys. For each card:
 
-Extract accurate values from the text. If a field is not mentioned, use 0.
+- tiers: every welcome-bonus tier, in order, each with
+    points (integer), spendThreshold (dollars, 0 if none),
+    withinMonths (integer, 0 if not stated), cumulative (true if the
+    threshold counts spend from earlier tiers, false if it is additional)
+- totalPoints: sum of points across all tiers. Ignore ongoing earn
+  rates (e.g. "5x points on groceries") and "up to $X in value" claims.
+- totalSpendRequired: the minimum total spend to unlock every tier.
+  Add thresholds that are additional; for cumulative thresholds use the
+  largest one. NEVER include fees in this number.
+- promotionDurationMonths: months from account opening until the last
+  tier can be earned.
+- totalMembershipFee: card fees paid during that period. Monthly fee x
+  months, or annual fee x number of annual fees charged (a 14-month
+  offer means 2 annual fees). Ignore fee rebates that need another
+  product (e.g. a bank account package). Use the primary card fee only,
+  not additional cardholders.
+
+Use exact numbers from the text. Use 0 only when a value truly is not
+stated. Do not guess.
 `.trim();
 
 const RETRY_EXTRACTION_PROMPT = `
-You are retrying a previous extraction because one or more fields were returned as 0.
+${EXTRACTION_PROMPT}
 
-Return ONLY a JSON object with the same card keys as Input JSON.
-Each key must map to:
-- totalPoints (integer)
-- totalSpendRequired (integer)
-- promotionDurationMonths (integer)
-- totalMembershipFee (number)
-
-Important retry rule:
-- Re-read the text carefully and avoid returning 0 unless the value is truly absent.
-- If any value can be inferred from explicit offer text, return that value instead of 0.
-- Keep the output schema exact.
-
-Please extract:
-- totalPoints: Total bonus points offered in the promotion.
-- promotionDurationMonths: Total campaign duration to earn all bonuses.
-- totalMembershipFee: Annual membership fee (exact amount, with decimals if present). If duration > 12 months, multiply annual fee by number of yearly fees required.
-- totalSpendRequired: Total spend required to earn all bonus points, then add totalMembershipFee.
-
-Extract accurate values from the text. Only use 0 when a field is genuinely not present.
+This is a retry: a previous extraction returned 0 for one or more fields.
+Re-read the text carefully. If a value is stated or can be computed from
+explicit offer text, return it instead of 0.
 `.trim();
+
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
 
 const GEMINI_API_KEY = process.env.VITE_GEMINI_API_KEY;
 const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
@@ -79,7 +72,7 @@ async function geminiParse(promotion, prompt) {
   }
 
   const geminiResponse = await withRetry(() => ai.models.generateContent({
-    model: "gemini-2.5-flash",
+    model: GEMINI_MODEL,
     contents: `Input JSON:
     ${JSON.stringify(offersObject)} ${prompt}`,
     config: {
@@ -89,12 +82,27 @@ async function geminiParse(promotion, prompt) {
         additionalProperties: {
           type: "object",
           properties: {
+            tiers: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  points: { type: "integer" },
+                  spendThreshold: { type: "number" },
+                  withinMonths: { type: "integer" },
+                  cumulative: { type: "boolean" },
+                },
+                required: ["points", "spendThreshold", "withinMonths", "cumulative"],
+                additionalProperties: false,
+              },
+            },
             totalPoints: { type: "integer" },
             totalSpendRequired: { type: "integer" },
             promotionDurationMonths: { type: "integer" },
             totalMembershipFee: { type: "number" },
           },
           required: [
+            "tiers",
             "totalPoints",
             "totalSpendRequired",
             "promotionDurationMonths",
@@ -123,7 +131,14 @@ export default async function handler(req, res) {
   if (!parsedObject || typeof parsedObject !== "object")
     throw new Error("geminiParse returned invalid object");
 
-  const parsedMap = new Map(Object.entries(parsedObject));
+  // Keep only the four saved fields; tiers are logged so each total can be checked.
+  const toPromotion = ({ tiers, ...promotion }) => promotion;
+  for (const [card, value] of Object.entries(parsedObject)) {
+    console.log(`${card} tiers: ${JSON.stringify(value?.tiers ?? [])}`);
+  }
+  const parsedMap = new Map(
+    Object.entries(parsedObject).map(([card, value]) => [card, toPromotion(value)]),
+  );
   console.log(parsedMap);
 
   // Re-ask Gemini for every card that came back with a 0 field.
@@ -135,7 +150,10 @@ export default async function handler(req, res) {
     const retryInput = Object.fromEntries(retryCards.map((card) => [card, offersMap.get(card)]));
     const parsedFixObject = await geminiParse(retryInput, RETRY_EXTRACTION_PROMPT);
     for (const card of retryCards) {
-      if (parsedFixObject?.[card]) parsedMap.set(card, parsedFixObject[card]);
+      if (parsedFixObject?.[card]) {
+        console.log(`${card} retry tiers: ${JSON.stringify(parsedFixObject[card].tiers ?? [])}`);
+        parsedMap.set(card, toPromotion(parsedFixObject[card]));
+      }
     }
   }
 
