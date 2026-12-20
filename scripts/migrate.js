@@ -1,8 +1,9 @@
-// Creates the CardChart tables. Run once after setting DATABASE_URL:
+// Creates the CardChart tables. The API also does this automatically on first
+// use, so this is only needed to set up a database ahead of time:
 //   npm run db:migrate
 import "dotenv/config";
-import { readFile } from "node:fs/promises";
 import { neon } from "@neondatabase/serverless";
+import { SCHEMA_STATEMENTS } from "../api/_lib/schema.js";
 
 if (!process.env.DATABASE_URL) {
   console.error("DATABASE_URL is not set (add it to .env or your shell).");
@@ -10,15 +11,7 @@ if (!process.env.DATABASE_URL) {
 }
 
 const sql = neon(process.env.DATABASE_URL);
-const schema = await readFile(new URL("../db/schema.sql", import.meta.url), "utf8");
-
-const statements = schema
-  .split(/;\s*$/m)
-  .map((s) => s.replace(/^\s*--.*$/gm, "").trim())
-  .filter(Boolean);
-
-for (const statement of statements) {
+for (const statement of SCHEMA_STATEMENTS) {
   await sql.query(statement);
 }
-
-console.log(`Applied ${statements.length} schema statements.`);
+console.log(`Applied ${SCHEMA_STATEMENTS.length} schema statements.`);

@@ -14,10 +14,11 @@ If you are developing a production application, we recommend using TypeScript wi
 ## Database (Neon Postgres)
 
 CardChart stores promotion history and alert subscribers in Postgres, hosted on
-[Neon](https://neon.com)'s free plan. The schema lives in `db/schema.sql`.
+[Neon](https://neon.com)'s free plan. The schema lives in `api/_lib/schema.js`
+and the API creates the tables automatically the first time it runs.
 
 1. In Vercel, open the project → **Storage** → **Create Database** → **Neon**
    (free plan) and connect it to this project. Vercel adds `DATABASE_URL`.
-2. Copy `DATABASE_URL` into a local `.env` (see `.env.example`).
-3. Create the tables once: `npm run db:migrate` (safe to re-run).
+2. For local dev, copy `DATABASE_URL` into a local `.env` (see `.env.example`).
+3. Optional: `npm run db:migrate` creates the tables ahead of time.
 4. Redeploy, or trigger `/api/cron-update` to collect the first data point.

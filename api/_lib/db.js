@@ -1,4 +1,5 @@
 import { neon } from "@neondatabase/serverless";
+import { SCHEMA_STATEMENTS } from "./schema.js";
 
 // Neon's HTTP driver: no persistent connection, so it works well in
 // Vercel serverless functions (no pool exhaustion, no cold-connect cost).
@@ -15,10 +16,30 @@ export function getSql() {
   return sqlClient;
 }
 
+// Creates the tables if they are missing, once per function instance, so a
+// fresh database works without a manual migration step.
+let schemaReady;
+
+export async function db() {
+  const sql = getSql();
+  if (!schemaReady) {
+    schemaReady = (async () => {
+      for (const statement of SCHEMA_STATEMENTS) {
+        await sql.query(statement);
+      }
+    })().catch((error) => {
+      schemaReady = undefined;
+      throw error;
+    });
+  }
+  await schemaReady;
+  return sql;
+}
+
 // Returns every promotion row for a card, oldest first, in the same shape the
 // client already expects from the old Mongo API: { card, date, data: [...] }.
 export async function getCardHistory(card) {
-  const sql = getSql();
+  const sql = await db();
   const rows = await sql`
     SELECT
       id,
@@ -42,7 +63,7 @@ export async function getCardHistory(card) {
 }
 
 export async function getLatestPromotion(card) {
-  const sql = getSql();
+  const sql = await db();
   const rows = await sql`
     SELECT
       total_points              AS "totalPoints",
@@ -58,7 +79,7 @@ export async function getLatestPromotion(card) {
 }
 
 export async function insertPromotion(card, promo) {
-  const sql = getSql();
+  const sql = await db();
   await sql`
     INSERT INTO promotions (
       card, total_points, total_spend_required,
@@ -71,7 +92,7 @@ export async function insertPromotion(card, promo) {
 }
 
 export async function upsertAlertSubscriber(email) {
-  const sql = getSql();
+  const sql = await db();
   await sql`
     INSERT INTO alert_subscribers (email, is_active)
     VALUES (${email}, TRUE)
@@ -81,7 +102,7 @@ export async function upsertAlertSubscriber(email) {
 }
 
 export async function getActiveSubscriberEmails() {
-  const sql = getSql();
+  const sql = await db();
   const rows = await sql`
     SELECT email FROM alert_subscribers WHERE is_active = TRUE
   `;
