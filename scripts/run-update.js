@@ -2,7 +2,6 @@
 // from the command line. Used by the GitHub Actions workflow, and locally:
 //   npm run update-cards
 import "dotenv/config";
-import handler from "../api/cron-update.js";
 
 for (const name of ["DATABASE_URL", "VITE_GEMINI_API_KEY"]) {
   if (!process.env[name]) {
@@ -23,5 +22,7 @@ const res = {
   },
 };
 
+// Imported after the checks above: the module builds its Gemini client on load.
+const { default: handler } = await import("../api/cron-update.js");
 await handler({}, res);
 process.exit(statusCode >= 400 ? 1 : 0);
