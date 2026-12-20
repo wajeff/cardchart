@@ -53,6 +53,22 @@ Extract accurate values from the text. Only use 0 when a field is genuinely not 
 const GEMINI_API_KEY = process.env.VITE_GEMINI_API_KEY;
 const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
 
+// Gemini sometimes answers 503/429 when it's busy; retry a few times.
+async function withRetry(fn, attempts = 4) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fn();
+    } catch (error) {
+      const status = error?.status ?? error?.code;
+      const retryable = [429, 500, 503].includes(Number(status)) || /UNAVAILABLE|overloaded|high demand/i.test(String(error?.message));
+      if (!retryable || attempt >= attempts) throw error;
+      const delayMs = 15000 * attempt;
+      console.warn(`Gemini busy (attempt ${attempt}/${attempts}), retrying in ${delayMs / 1000}s`);
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+}
+
 async function geminiParse(promotion, prompt) {
   let offersObject = '';
   if(promotion instanceof Map){
@@ -62,7 +78,7 @@ async function geminiParse(promotion, prompt) {
     offersObject = promotion
   }
 
-  const geminiResponse = await ai.models.generateContent({
+  const geminiResponse = await withRetry(() => ai.models.generateContent({
     model: "gemini-2.5-flash",
     contents: `Input JSON:
     ${JSON.stringify(offersObject)} ${prompt}`,
@@ -88,7 +104,7 @@ async function geminiParse(promotion, prompt) {
         },
       },
     },
-  });
+  }));
 
   console.log(geminiResponse.text);
   const parsed = JSON.parse(geminiResponse.text);
