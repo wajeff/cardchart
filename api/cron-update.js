@@ -6,7 +6,7 @@ import { CARD_PAGES, scrapeCards } from "../scripts/scrape.ts";
 import { sendPromotionAlertEmails } from "./_lib/alerts.js";
 import { getLatestPromotion, insertPromotion } from "./_lib/db.js";
 
-const EXTRACTION_PROMPT = `
+export const EXTRACTION_PROMPT = `
 You are extracting credit card welcome-offer terms from the text of each
 card's official product page. Input is a JSON object: card key -> page text.
 
@@ -62,7 +62,7 @@ async function withRetry(fn, attempts = 4) {
   }
 }
 
-async function geminiParse(promotion, prompt) {
+export async function geminiParse(promotion, prompt, model = GEMINI_MODEL) {
   let offersObject = '';
   if(promotion instanceof Map){
      offersObject = Object.fromEntries(promotion);
@@ -72,7 +72,7 @@ async function geminiParse(promotion, prompt) {
   }
 
   const geminiResponse = await withRetry(() => ai.models.generateContent({
-    model: GEMINI_MODEL,
+    model,
     contents: `Input JSON:
     ${JSON.stringify(offersObject)} ${prompt}`,
     config: {
@@ -114,7 +114,7 @@ async function geminiParse(promotion, prompt) {
     },
   }));
 
-  console.log(geminiResponse.text);
+  if (process.env.GEMINI_LOG_RAW !== "false") console.log(geminiResponse.text);
   const parsed = JSON.parse(geminiResponse.text);
   return parsed;
 }
