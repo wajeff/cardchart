@@ -107,30 +107,20 @@ export default async function handler(req, res) {
   if (!parsedObject || typeof parsedObject !== "object")
     throw new Error("geminiParse returned invalid object");
 
-  //Gemini Parse 0 Value Retry
-
-  //add a while object !contains 0 loop
   const parsedMap = new Map(Object.entries(parsedObject));
   console.log(parsedMap);
 
-  let needsRetry = false;
-  let failedCard = '';
-  for (const [key, value] of parsedMap) {
-    for (const [attri, attriValue] of Object.entries(value)) {
-      if (attriValue === 0) {
-        needsRetry = true;
-        failedCard = key;
-        break;
-      }
+  // Re-ask Gemini for every card that came back with a 0 field.
+  const retryCards = [...parsedMap]
+    .filter(([key, value]) => offersMap.has(key) && Object.values(value).some((v) => v === 0))
+    .map(([key]) => key);
+
+  if (retryCards.length) {
+    const retryInput = Object.fromEntries(retryCards.map((card) => [card, offersMap.get(card)]));
+    const parsedFixObject = await geminiParse(retryInput, RETRY_EXTRACTION_PROMPT);
+    for (const card of retryCards) {
+      if (parsedFixObject?.[card]) parsedMap.set(card, parsedFixObject[card]);
     }
-    if (needsRetry) break;
-  }
-
-  if (needsRetry) {
-    const retryInput = { [failedCard]: offersMap.get(failedCard) };
-  const parsedFixObject = await geminiParse(retryInput, RETRY_EXTRACTION_PROMPT);
-  parsedMap.set(failedCard, parsedFixObject[failedCard]);
-
   }
 
   const promotionChanges = [];

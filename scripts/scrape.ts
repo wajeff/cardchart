@@ -25,10 +25,10 @@ async function readPageText(page, url) {
   // Offer banners are often rendered client-side; give them time to appear.
   await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
 
-  const text = await page.evaluate(() => {
-    const root = document.querySelector("main") || document.body;
-    return root.innerText;
-  });
+  // locator.innerText() works on pages whose CSP blocks page.evaluate (Amex).
+  const main = page.locator("main").first();
+  const root = (await main.count()) > 0 ? main : page.locator("body");
+  const text = await root.innerText({ timeout: 15000 });
 
   return text
     .split("\n")
@@ -46,6 +46,8 @@ export async function scrapeCards(cards = CARD_PAGES) {
   const context = await browser.newContext({
     userAgent: USER_AGENT,
     locale: "en-CA",
+    // Amex pages ship a CSP that blocks script evaluation from automation.
+    bypassCSP: true,
   });
   const page = await context.newPage();
 
