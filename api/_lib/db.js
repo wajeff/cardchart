@@ -36,23 +36,38 @@ export async function db() {
   return sql;
 }
 
+// Postgres error code for "relation does not exist".
+const UNDEFINED_TABLE = "42P01";
+
 // Returns every promotion row for a card, oldest first, in the same shape the
 // client already expects from the old Mongo API: { card, date, data: [...] }.
+//
+// This is the hot read path behind every chart, so it skips the schema setup
+// in db(): on a cold function that cost three extra sequential round trips to
+// Neon before the real query. The writers (cron, alerts) and
+// `npm run db:migrate` still create the tables; until they exist, the chart
+// simply has no rows.
 export async function getCardHistory(card) {
-  const sql = await db();
-  const rows = await sql`
-    SELECT
-      id,
-      card,
-      floor(extract(epoch FROM scraped_at) * 1000)::float8 AS date,
-      total_points              AS "totalPoints",
-      total_spend_required      AS "totalSpendRequired",
-      promotion_duration_months AS "promotionDurationMonths",
-      total_membership_fee::float8 AS "totalMembershipFee"
-    FROM promotions
-    WHERE card = ${card}
-    ORDER BY scraped_at ASC, id ASC
-  `;
+  const sql = getSql();
+  let rows;
+  try {
+    rows = await sql`
+      SELECT
+        id,
+        card,
+        floor(extract(epoch FROM scraped_at) * 1000)::float8 AS date,
+        total_points              AS "totalPoints",
+        total_spend_required      AS "totalSpendRequired",
+        promotion_duration_months AS "promotionDurationMonths",
+        total_membership_fee::float8 AS "totalMembershipFee"
+      FROM promotions
+      WHERE card = ${card}
+      ORDER BY scraped_at ASC, id ASC
+    `;
+  } catch (error) {
+    if (error?.code === UNDEFINED_TABLE) return [];
+    throw error;
+  }
 
   return rows.map(({ id, card: cardKey, date, ...data }) => ({
     _id: String(id),
