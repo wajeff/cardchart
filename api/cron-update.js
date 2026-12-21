@@ -34,6 +34,12 @@ stated. Do not guess.
 `.trim();
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+// Tried in order when the main model is still busy after its retries.
+// gemini-2.5-flash runs on a separate free-tier quota (500 requests/day).
+const GEMINI_FALLBACK_MODELS = (process.env.GEMINI_FALLBACK_MODELS ?? "gemini-2.5-flash")
+  .split(",")
+  .map((m) => m.trim())
+  .filter((m) => m && m !== GEMINI_MODEL);
 
 const GEMINI_API_KEY = process.env.VITE_GEMINI_API_KEY;
 // Give up on a hung request after 2 minutes so withRetry can try again,
@@ -124,7 +130,18 @@ export default async function handler(req, res) {
     throw new Error("Could not scrape any card pages");
   }
 
-  const parsedObject = await geminiParse(offersMap, EXTRACTION_PROMPT);
+  let parsedObject;
+  const models = [GEMINI_MODEL, ...GEMINI_FALLBACK_MODELS];
+  for (const [index, model] of models.entries()) {
+    try {
+      parsedObject = await geminiParse(offersMap, EXTRACTION_PROMPT, model);
+      console.log(`Extracted with ${model}`);
+      break;
+    } catch (error) {
+      if (index === models.length - 1) throw error;
+      console.warn(`${model} failed (${String(error?.message).slice(0, 120)}); falling back to ${models[index + 1]}`);
+    }
+  }
   console.log(parsedObject);
   if (!parsedObject || typeof parsedObject !== "object")
     throw new Error("geminiParse returned invalid object");
