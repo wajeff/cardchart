@@ -5,6 +5,9 @@ name: Update card promotions
 on:
   schedule:
     - cron: "15 5 * * *" # 12:15 AM Eastern (standard time)
+    # Second daily run in case Gemini was down for the first one. A run whose
+    # numbers haven't changed saves nothing and sends no email.
+    - cron: "15 17 * * *" # 12:15 PM Eastern (standard time)
   workflow_dispatch:
 
 concurrency:
@@ -14,7 +17,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-24.04 # Playwright has no Chromium build for ubuntu 26.04 yet
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

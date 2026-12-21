@@ -48,7 +48,7 @@ const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY, httpOptions: { timeout: 120
 
 // Gemini sometimes answers 503/429 when it's busy, or the connection hangs
 // or drops; retry a few times.
-async function withRetry(fn, attempts = 4) {
+async function withRetry(fn, attempts = 6) {
   for (let attempt = 1; ; attempt++) {
     try {
       return await fn();
@@ -59,7 +59,9 @@ async function withRetry(fn, attempts = 4) {
         [429, 500, 503, 504].includes(Number(status)) ||
         /UNAVAILABLE|overloaded|high demand|fetch failed|timeout|timed out|aborted|ECONNRESET|UND_ERR/i.test(message);
       if (!retryable || attempt >= attempts) throw error;
-      const delayMs = 15000 * attempt;
+      // 30s, 60s, 2m, 4m, 8m: the nightly job isn't in a hurry, and Gemini's
+      // free tier can stay "high demand" for several minutes.
+      const delayMs = 30000 * 2 ** (attempt - 1);
       console.warn(`Gemini busy or unreachable (attempt ${attempt}/${attempts}: ${String(error?.message).slice(0, 120)}), retrying in ${delayMs / 1000}s`);
       await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
