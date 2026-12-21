@@ -36,19 +36,25 @@ stated. Do not guess.
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
 
 const GEMINI_API_KEY = process.env.VITE_GEMINI_API_KEY;
-const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
+// Give up on a hung request after 2 minutes so withRetry can try again,
+// instead of waiting for Node's 5-minute headers timeout to crash the job.
+const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY, httpOptions: { timeout: 120000 } });
 
-// Gemini sometimes answers 503/429 when it's busy; retry a few times.
+// Gemini sometimes answers 503/429 when it's busy, or the connection hangs
+// or drops; retry a few times.
 async function withRetry(fn, attempts = 4) {
   for (let attempt = 1; ; attempt++) {
     try {
       return await fn();
     } catch (error) {
       const status = error?.status ?? error?.code;
-      const retryable = [429, 500, 503].includes(Number(status)) || /UNAVAILABLE|overloaded|high demand/i.test(String(error?.message));
+      const message = `${error?.message ?? ""} ${error?.cause?.code ?? ""} ${error?.name ?? ""}`;
+      const retryable =
+        [429, 500, 503, 504].includes(Number(status)) ||
+        /UNAVAILABLE|overloaded|high demand|fetch failed|timeout|timed out|aborted|ECONNRESET|UND_ERR/i.test(message);
       if (!retryable || attempt >= attempts) throw error;
       const delayMs = 15000 * attempt;
-      console.warn(`Gemini busy (attempt ${attempt}/${attempts}), retrying in ${delayMs / 1000}s`);
+      console.warn(`Gemini busy or unreachable (attempt ${attempt}/${attempts}: ${String(error?.message).slice(0, 120)}), retrying in ${delayMs / 1000}s`);
       await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
   }
